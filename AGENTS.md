@@ -139,3 +139,32 @@ In repositories indexed by CodeGraph (a `.codegraph/` directory exists at the re
 
 If there is no `.codegraph/` directory, skip CodeGraph entirely — indexing is the user's decision.
 <!-- CODEGRAPH_END -->
+
+<!-- FORK_POLICY_START -->
+## Fork Policy (ozerozdas/job-ops)
+
+This repository is a personal, non-commercial fork of `DaKheera47/job-ops` that diverges with its own features while staying connected to upstream.
+
+### Remotes
+
+- `origin` = `ozerozdas/job-ops` (this fork). `upstream` = `DaKheera47/job-ops`.
+- Never push to `upstream`. Never rewrite `main` history (no rebase onto upstream, no force push).
+
+### Syncing upstream
+
+- Sync regularly (monthly or on each upstream release): `git fetch upstream && git merge upstream/main` into `main` (fast-forward when possible, otherwise a merge commit).
+- Prioritize upstream security fixes; pull them in promptly, via `cherry-pick` if a full merge is not feasible.
+- After every upstream merge, run `npm install` and the full CI-parity check list above before continuing feature work.
+
+### Developing fork features
+
+- Work on feature branches (`feat/...`, `fix/...`) and merge them into `main`.
+- Minimize edits to upstream-owned files. Put new functionality in new modules, routes, extractors (`extractors/`), or watchlist adapters; touch existing files only for small integration hooks.
+- Keep fork-specific notes in clearly delimited sections (like this one) so merge conflicts stay small.
+- Generic improvements that are not fork-specific can be offered upstream as PRs to reduce the diff the fork carries.
+
+### License
+
+- The project is AGPL-3.0 with the Commons Clause. Keep `LICENSE` and attribution notices intact.
+- Do not sell the software or paid services derived from it. If the modified version is offered to others over a network, its source must be made available to them.
+<!-- FORK_POLICY_END -->
