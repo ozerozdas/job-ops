@@ -3,17 +3,19 @@
  *
  * These mirror `api/routes/settings.ts` and `api/routes/profile.ts`: the same
  * effective-settings projection (secret values become short hints), the same
- * admin/hosted gate for writes, and the same profile cache semantics. Tenant
- * scoping comes from the request context the MCP server installs per call.
+ * admin/hosted gate for writes, and the same post-update side effects
+ * (`services/settings-update-effects.ts`). Tenant scoping comes from the
+ * request context the MCP server installs per call.
  */
 
-import { forbidden, serviceUnavailable, toAppError } from "@infra/errors";
+import { AppError, forbidden, toAppError } from "@infra/errors";
+import { logger } from "@infra/logger";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { isDemoMode } from "@server/config/demo";
 import { clearProfileCache, getProfile } from "@server/services/profile";
 import { getEffectiveSettings } from "@server/services/settings";
 import { canUpdateSettings } from "@server/services/settings-permissions";
-import { applySettingsUpdates } from "@server/services/settings-update";
+import { applySettingsUpdateWithEffects } from "@server/services/settings-update-effects";
 import { updateSettingsSchema } from "@shared/settings-schema";
 import { z } from "zod";
 import type { McpToolHandler } from "./tools";
@@ -39,18 +41,31 @@ const getSettings: McpToolHandler = async () => {
 const updateSettings: McpToolHandler = async (args) => {
   const { input } = updateSettingsInputSchema.parse(args ?? {});
 
+  // Mirrors PATCH /api/settings: the public demo never persists settings.
+  if (isDemoMode()) {
+    const blockedReason = "Saving settings is disabled in the public demo.";
+    logger.info("Blocked action in demo mode", {
+      route: "POST /mcp",
+      tool: "update_settings",
+      blockedReason,
+    });
+    throw new AppError({
+      status: 403,
+      code: "FORBIDDEN",
+      message: "This action is disabled in the public demo.",
+      details: { blockedReason },
+    });
+  }
+
   // Mirrors PATCH /api/settings: non-admins may only edit the search settings
   // whitelist, which keeps secrets such as `llmApiKey` admin-only.
   if (!canUpdateSettings(input)) {
     throw forbidden("System admin access is required");
   }
-  // Mirrors PATCH /api/settings: the public demo never persists settings.
-  if (isDemoMode()) {
-    throw serviceUnavailable("Saving settings is disabled in the public demo.");
-  }
 
-  await applySettingsUpdates(input);
-  return textResult(await getEffectiveSettings());
+  return textResult(
+    await applySettingsUpdateWithEffects(input, { route: "POST /mcp" }),
+  );
 };
 
 const getProfileTool: McpToolHandler = async (args) => {

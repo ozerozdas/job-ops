@@ -1,5 +1,27 @@
 import type { Server } from "node:http";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@server/services/rxresume", () => ({
+  clearRxResumeResumeCache: vi.fn(),
+  listResumes: vi.fn(),
+  getResume: vi.fn(),
+  validateCredentials: vi.fn(),
+  validateResumeSchema: vi.fn(async (data: unknown) => ({
+    ok: true,
+    data,
+  })),
+  extractProjectsFromResume: vi.fn(() => ({ mode: "v5", catalog: [] })),
+  RxResumeAuthConfigError: class RxResumeAuthConfigError extends Error {},
+  RxResumeRequestError: class RxResumeRequestError extends Error {
+    status: number | null;
+    constructor(message = "Reactive Resume request failed", status = null) {
+      super(message);
+      this.status = status;
+    }
+  },
+}));
+
+import { validateCredentials } from "@server/services/rxresume";
 import { startServer, stopServer } from "../api/routes/test-utils";
 
 const AUTH_ENV = {
@@ -44,6 +66,7 @@ describe.sequential("MCP settings and profile tools", () => {
   let nextRpcId = 1;
 
   beforeEach(async () => {
+    vi.mocked(validateCredentials).mockResolvedValue({ ok: true, mode: "v5" });
     ({ server, baseUrl, closeDb, tempDir } = await startServer({
       env: AUTH_ENV,
     }));
@@ -196,6 +219,44 @@ describe.sequential("MCP settings and profile tools", () => {
       "get_settings",
     );
     expect(settings.text).not.toContain("attacker-controlled-value");
+  });
+
+  it("update_settings is blocked in demo mode", async () => {
+    process.env.DEMO_MODE = "true";
+
+    expect(
+      await toolErrorCode(apiToken, "update_settings", {
+        input: { searchTerms: ["demo-attempt"] },
+      }),
+    ).toBe("forbidden");
+
+    const settings = await toolResult<SettingsPayload>(
+      apiToken,
+      "get_settings",
+    );
+    expect(settings.data.searchTerms.value).toEqual(["alpha", "beta"]);
+  });
+
+  it("update_settings validates Reactive Resume credentials before saving", async () => {
+    vi.mocked(validateCredentials).mockResolvedValue({
+      ok: false,
+      mode: "v5",
+      status: 401,
+      message: "Reactive Resume v5 API key is invalid.",
+    });
+
+    expect(
+      await toolErrorCode(apiToken, "update_settings", {
+        input: { rxresumeApiKey: "invalid-key" },
+      }),
+    ).toBe("unauthorized");
+    expect(validateCredentials).toHaveBeenCalled();
+
+    const settings = await toolResult<SettingsPayload>(
+      apiToken,
+      "get_settings",
+    );
+    expect(settings.data.rxresumeApiKeyHint).toBeNull();
   });
 
   it("keeps settings isolated between tenants", async () => {
