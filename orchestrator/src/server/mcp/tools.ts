@@ -21,6 +21,7 @@ import type { McpAuthContext } from "./auth";
 import { JOB_TOOL_HANDLERS } from "./tools-jobs";
 import { PIPELINE_TOOL_HANDLERS } from "./tools-pipeline";
 import { SETTINGS_TOOL_HANDLERS } from "./tools-settings";
+import { TAILORING_TOOL_HANDLERS } from "./tools-tailoring";
 import { WATCHLIST_TOOL_HANDLERS } from "./tools-watchlist";
 
 export type McpToolHandler = (
@@ -31,6 +32,7 @@ export type McpToolHandler = (
 export const MCP_TOOL_HANDLERS: Partial<Record<string, McpToolHandler>> = {
   ...JOB_TOOL_HANDLERS,
   ...PIPELINE_TOOL_HANDLERS,
+  ...TAILORING_TOOL_HANDLERS,
   ...WATCHLIST_TOOL_HANDLERS,
   ...SETTINGS_TOOL_HANDLERS,
 };
