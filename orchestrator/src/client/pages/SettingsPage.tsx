@@ -18,6 +18,7 @@ import {
   toRxResumeValidationPayload,
   validateAndMaybePersistRxResumeMode,
 } from "@client/lib/rxresume-config";
+import { ApiTokensSection } from "@client/pages/settings/components/ApiTokensSection";
 import { BackupSettingsSection } from "@client/pages/settings/components/BackupSettingsSection";
 import { BillingSettingsSection } from "@client/pages/settings/components/BillingSettingsSection";
 import { ChatSettingsSection } from "@client/pages/settings/components/ChatSettingsSection";
@@ -137,6 +138,7 @@ type SettingsSectionId =
   | "reactive-resume"
   | "webhooks"
   | "tracer-links"
+  | "api-tokens"
   | "environment"
   | "display"
   | "backup"
@@ -250,6 +252,12 @@ const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
         description: "Public URL readiness and verification state.",
         searchTerms: ["public url", "verify", "readiness", "health"],
       },
+      {
+        id: "api-tokens",
+        label: "API & MCP",
+        description: "Personal tokens for AI agents using the MCP server.",
+        searchTerms: ["mcp", "token", "api key", "agent", "claude", "cursor"],
+      },
     ],
   },
   {
@@ -359,6 +367,7 @@ const SECTION_FIELD_MAP: Record<
   ],
   webhooks: ["pipelineWebhookUrl", "jobCompleteWebhookUrl", "webhookSecret"],
   "tracer-links": [],
+  "api-tokens": [],
   environment: [
     "ukvisajobsEmail",
     "ukvisajobsPassword",
@@ -1625,6 +1634,8 @@ export const SettingsPage: React.FC = () => {
           : null;
       case "display":
         return { label: "Active", variant: "secondary" as const };
+      case "api-tokens":
+        return null;
       case "backup":
         return backup.backupEnabled.effective
           ? { label: "Scheduled", variant: "outline" as const }
@@ -1737,6 +1748,9 @@ export const SettingsPage: React.FC = () => {
           layoutMode="panel"
         />
       );
+      break;
+    case "api-tokens":
+      activeSectionContent = <ApiTokensSection />;
       break;
     case "environment":
       activeSectionContent = (

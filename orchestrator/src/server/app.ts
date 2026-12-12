@@ -28,6 +28,11 @@ import { DEFAULT_TENANT_ID } from "@server/tenancy/constants";
 import cors from "cors";
 import express from "express";
 import { apiRouter } from "./api/index";
+import {
+  MCP_ENDPOINT_PATH,
+  privateMcpHandler,
+  privateMcpManifestHandler,
+} from "./mcp";
 import { ojcpManifestHandler, ojcpMcpHandler } from "./ojcp";
 import { resolveTracerRedirect } from "./services/tracer-links";
 
@@ -211,6 +216,9 @@ export function createAuthGuard() {
     )
       return true;
     if (normalizedMethod === "POST" && normalizedPath === "/ojcp/mcp")
+      return true;
+    // The private MCP endpoint authenticates with its own opaque API tokens.
+    if (normalizedMethod === "POST" && normalizedPath === MCP_ENDPOINT_PATH)
       return true;
     if (
       normalizedMethod === "POST" &&
@@ -475,6 +483,10 @@ export function createApp() {
 
   app.get("/.well-known/ojcp.json", ojcpManifestHandler);
   app.all("/ojcp/mcp", ojcpMcpHandler);
+  app.get("/.well-known/jobops-mcp.json", privateMcpManifestHandler);
+  // Match only the canonical path: Express treats "/mcp/" as the same route by
+  // default, which would let non-canonical path variants reach the handler.
+  app.all(/^\/mcp$/, privateMcpHandler);
 
   // API routes
   app.use("/api", apiRouter);

@@ -1,13 +1,15 @@
 import { badRequest, toAppError, unprocessableEntity } from "@infra/errors";
 import { asyncRoute, fail, ok } from "@infra/http";
-import { listCareerBoardSources } from "@server/config/career-boards";
 import * as watchlistRepo from "@server/repositories/watchlist";
+import {
+  buildWatchlistSourcesPayload,
+  loadWatchlistSourcesPayload,
+  prepareWatchlistSelections,
+} from "@server/services/watchlist-selections";
 import { getWatchlistSourceAdapter } from "@server/watchlist/adapters";
 import {
   getCurrentWatchlistResults,
   getWatchlistSelectedSourceById,
-  getWatchlistSourceTypeDescriptors,
-  hydrateWatchlistSelectedSources,
   withWatchlistSourceTimeout,
 } from "@server/watchlist/results";
 import {
@@ -65,19 +67,6 @@ const watchlistSourceBrandingSchema = z.object({
   careersUrl: z.string().trim().url().max(2000),
 });
 
-function getWatchlistSourcesPayload(
-  catalogSources: Awaited<ReturnType<typeof listCareerBoardSources>>,
-  selectedSources: Awaited<
-    ReturnType<typeof watchlistRepo.listWatchlistSelectedSources>
-  >,
-) {
-  return {
-    catalogSources,
-    selectedSources: hydrateWatchlistSelectedSources(selectedSources),
-    availableSourceTypes: getWatchlistSourceTypeDescriptors(),
-  };
-}
-
 watchlistRouter.get(
   "/states",
   asyncRoute(async (_req: Request, res: Response) => {
@@ -88,12 +77,7 @@ watchlistRouter.get(
 watchlistRouter.get(
   "/sources",
   asyncRoute(async (_req: Request, res: Response) => {
-    const [catalogSources, selectedSources] = await Promise.all([
-      listCareerBoardSources(),
-      watchlistRepo.listWatchlistSelectedSources(),
-    ]);
-
-    ok(res, getWatchlistSourcesPayload(catalogSources, selectedSources));
+    ok(res, await loadWatchlistSourcesPayload());
   }),
 );
 
@@ -279,144 +263,23 @@ watchlistRouter.put(
       );
     }
 
-    const [catalogSources, savedSources] = await Promise.all([
-      listCareerBoardSources(),
-      watchlistRepo.listWatchlistSelectedSources(),
-    ]);
-    const catalogSourcesById = new Map(
-      catalogSources.map((source) => [source.id, source]),
-    );
-    const savedSourcesByUrl = new Map(
-      savedSources.map((source) => [source.careersUrl, source]),
-    );
-    const normalizedSelections = [];
-    const seenUrls = new Set<string>();
-
-    for (const selection of parsedBody.data.selections) {
-      const normalizedUrl = selection.careersUrl.trim();
-      if (seenUrls.has(normalizedUrl)) {
-        return fail(
-          res,
-          unprocessableEntity("Duplicate watchlist URLs are not allowed", {
-            careersUrl: normalizedUrl,
-          }),
-        );
-      }
-      seenUrls.add(normalizedUrl);
-
-      if (selection.catalogSourceId) {
-        const catalogSource = catalogSourcesById.get(selection.catalogSourceId);
-        if (!catalogSource) {
-          return fail(
-            res,
-            unprocessableEntity("Selected watchlist source was not found", {
-              catalogSourceId: selection.catalogSourceId,
-            }),
-          );
-        }
-
-        if (catalogSource.careersUrl !== normalizedUrl) {
-          return fail(
-            res,
-            unprocessableEntity(
-              "Selected watchlist source URL does not match the catalog",
-              {
-                catalogSourceId: selection.catalogSourceId,
-                careersUrl: normalizedUrl,
-              },
-            ),
-          );
-        }
-
-        normalizedSelections.push({
-          catalogSourceId: catalogSource.id,
-          sourceType: catalogSource.sourceType,
-          label: catalogSource.label,
-          careersUrl: catalogSource.careersUrl,
-        });
-        continue;
-      }
-
-      const adapter = getWatchlistSourceAdapter(selection.sourceType);
-      if (!adapter) {
-        return fail(
-          res,
-          unprocessableEntity("Unsupported watchlist source type", {
-            sourceType: selection.sourceType,
-          }),
-        );
-      }
-      if (!adapter.descriptor.supportsCustomSource) {
-        return fail(
-          res,
-          unprocessableEntity(
-            "Custom sources are not supported for this source type",
-            {
-              sourceType: selection.sourceType,
-            },
-          ),
-        );
-      }
-
-      const savedSource = savedSourcesByUrl.get(normalizedUrl);
-      if (
-        selection.sourceType === "ashby" &&
-        savedSource?.sourceType === selection.sourceType &&
-        savedSource.isCustom
-      ) {
-        normalizedSelections.push({
-          catalogSourceId: null,
-          sourceType: savedSource.sourceType,
-          label:
-            selection.label && selection.label !== normalizedUrl
-              ? selection.label
-              : savedSource.label,
-          careersUrl: savedSource.careersUrl,
-        });
-        continue;
-      }
-
-      try {
-        const normalized = await adapter.normalizeCustomSelection({
-          label: selection.label,
-          careersUrl: normalizedUrl,
-        });
-        normalizedSelections.push({
-          catalogSourceId: null,
-          sourceType: selection.sourceType,
-          label: normalized.label,
-          careersUrl: normalized.careersUrl,
-        });
-      } catch (error) {
-        return fail(
-          res,
-          unprocessableEntity(
-            `${adapter.descriptor.invalidUrlMessage}: ${
-              error instanceof Error ? error.message : String(error)
-            }`,
-            { careersUrl: normalizedUrl },
-          ),
-        );
-      }
-    }
-
-    if (
-      new Set(normalizedSelections.map((selection) => selection.careersUrl))
-        .size !== normalizedSelections.length
-    ) {
-      return fail(
-        res,
-        unprocessableEntity("Duplicate watchlist sources are not allowed"),
-      );
+    let prepared: Awaited<ReturnType<typeof prepareWatchlistSelections>>;
+    try {
+      prepared = await prepareWatchlistSelections(parsedBody.data);
+    } catch (error) {
+      return fail(res, toAppError(error));
     }
 
     const selectedSources = await watchlistRepo.replaceWatchlistSelectedSources(
       {
-        selections: normalizedSelections,
+        selections: prepared.selections,
       },
     );
 
-    ok(res, getWatchlistSourcesPayload(catalogSources, selectedSources));
+    ok(
+      res,
+      buildWatchlistSourcesPayload(prepared.catalogSources, selectedSources),
+    );
   }),
 );
 
