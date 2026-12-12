@@ -30,7 +30,63 @@ export const MCP_ENDPOINT_PATH = "/mcp";
 export const MCP_MANIFEST_PATH = "/.well-known/jobops-mcp.json";
 
 const MCP_ERROR_CODE = -32000;
+// JSON-RPC providers signal rate limiting with -32029 (same as ojcp.ts).
+const MCP_RATE_LIMITED_CODE = -32029;
+const MCP_RATE_LIMIT_WINDOW_MS = 60_000;
+export const MCP_RATE_LIMIT_MAX_REQUESTS = 60;
+const MCP_RATE_LIMIT_MAX_BUCKETS = 10_000;
 const MCP_ROUTE = "POST /mcp";
+
+type RateLimitBucket = {
+  count: number;
+  resetAt: number;
+};
+
+/**
+ * Fixed-window per-IP request counters for the MCP endpoint.
+ *
+ * The map is process-global, but it only holds IP addresses and counters, not
+ * tenant data, so it is safe to share across workspaces.
+ */
+const rateLimitBuckets = new Map<string, RateLimitBucket>();
+
+function pruneRateLimitBuckets(now: number): void {
+  for (const [ip, bucket] of rateLimitBuckets) {
+    if (bucket.resetAt <= now) rateLimitBuckets.delete(ip);
+  }
+  // Everything left is fresh. Drop the counters rather than grow without
+  // bound under a flood of unique IPs; the next window starts clean.
+  if (rateLimitBuckets.size >= MCP_RATE_LIMIT_MAX_BUCKETS) {
+    rateLimitBuckets.clear();
+  }
+}
+
+/**
+ * Records one request for `ip` and returns true when the caller is over the
+ * limit for the current window.
+ */
+function isRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const bucket = rateLimitBuckets.get(ip);
+
+  if (bucket && bucket.resetAt > now) {
+    bucket.count += 1;
+    return bucket.count > MCP_RATE_LIMIT_MAX_REQUESTS;
+  }
+
+  if (!bucket && rateLimitBuckets.size >= MCP_RATE_LIMIT_MAX_BUCKETS) {
+    pruneRateLimitBuckets(now);
+  }
+  rateLimitBuckets.set(ip, {
+    count: 1,
+    resetAt: now + MCP_RATE_LIMIT_WINDOW_MS,
+  });
+  return false;
+}
+
+export function __resetMcpRateLimitsForTests(): void {
+  rateLimitBuckets.clear();
+}
 
 function mcpError(
   errorCode: string,
@@ -115,10 +171,11 @@ function sendJsonRpcError(
   res: Response,
   status: number,
   message: string,
+  code: number = MCP_ERROR_CODE,
 ): void {
   res.status(status).json({
     jsonrpc: "2.0",
-    error: { code: MCP_ERROR_CODE, message },
+    error: { code, message },
     id: null,
   });
 }
@@ -127,6 +184,24 @@ export const privateMcpHandler: RequestHandler = async (req, res) => {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
     sendJsonRpcError(res, 405, "Method not allowed.");
+    return;
+  }
+
+  if (isRateLimited(req.ip ?? "unknown")) {
+    logger.warn("MCP request rate limited", {
+      route: MCP_ROUTE,
+      requestId: getRequestId(),
+    });
+    res.setHeader(
+      "Retry-After",
+      String(Math.ceil(MCP_RATE_LIMIT_WINDOW_MS / 1000)),
+    );
+    sendJsonRpcError(
+      res,
+      429,
+      "Too many requests. Try again shortly.",
+      MCP_RATE_LIMITED_CODE,
+    );
     return;
   }
 

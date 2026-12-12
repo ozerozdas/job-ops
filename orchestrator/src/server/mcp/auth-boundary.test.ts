@@ -319,6 +319,26 @@ describe.sequential("Private MCP auth boundary", () => {
     expect(crossTenantGet.error?.data?.error_code).toBe("not_found");
   });
 
+  it("rate limits by IP before token lookup", async () => {
+    const { MCP_RATE_LIMIT_MAX_REQUESTS, __resetMcpRateLimitsForTests } =
+      await import("@server/mcp/handlers");
+    __resetMcpRateLimitsForTests();
+
+    // Unauthenticated requests still consume the bucket, proving the limit is
+    // applied before token lookup.
+    for (let i = 0; i < MCP_RATE_LIMIT_MAX_REQUESTS; i += 1) {
+      const res = await initialize(null);
+      expect(res.status).toBe(401);
+    }
+
+    const limited = await initialize(null);
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("retry-after")).toBeTruthy();
+    const body = (await limited.json()) as RpcResponse;
+    expect(body.error?.code).toBe(-32029);
+    expect(body.error?.message).toBe("Too many requests. Try again shortly.");
+  });
+
   async function captureLoggerOutput(): Promise<{ text: () => string }> {
     const { logger } = await import("@infra/logger");
     const entries: unknown[] = [];
