@@ -572,7 +572,7 @@ export const JobDetailPanel: React.FC<JobDetailPanelProps> = ({
         <Tabs
           value={inspectorTab}
           aria-busy={isLoadingDetails}
-          className="flex min-h-0 min-w-0 flex-1 flex-col p-1 lg:sticky lg:top-24 lg:max-h-[calc(100vh-8rem)] lg:self-start lg:overflow-y-auto"
+          className="flex min-h-0 min-w-0 flex-1 flex-col p-1 lg:sticky lg:top-32 lg:max-h-[calc(100vh-10rem)] lg:self-start lg:overflow-y-auto"
         >
           <InspectorTabsList inspectorTab={inspectorTab} disabled />
           <JobHeader
@@ -696,7 +696,7 @@ export const JobDetailPanel: React.FC<JobDetailPanelProps> = ({
     <Tabs
       value={inspectorTab}
       onValueChange={(value) => setInspectorTab(value as InspectorTab)}
-      className="flex min-h-0 min-w-0 flex-1 flex-col lg:sticky lg:top-24 lg:self-start lg:max-h-[calc(100vh-8rem)] lg:overflow-y-auto p-1"
+      className="flex min-h-0 min-w-0 flex-1 flex-col lg:sticky lg:top-32 lg:self-start lg:max-h-[calc(100vh-10rem)] lg:overflow-y-auto p-1"
     >
       <InspectorTabsList inspectorTab={inspectorTab} />
       <JobHeader

@@ -987,7 +987,7 @@ export const AutomaticRunTab: React.FC<AutomaticRunTabProps> = ({
                 />
               </div>
 
-              <aside className="flex flex-col gap-4 lg:sticky lg:top-20">
+              <aside className="flex flex-col gap-4 lg:sticky lg:top-32">
                 {savedSearchSupportEnabled ? (
                   <AutomaticSavedSearchControls
                     savedSearches={savedSearches}

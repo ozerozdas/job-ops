@@ -126,8 +126,6 @@ export const OrchestratorPage: React.FC = () => {
   return (
     <>
       <OrchestratorHeader
-        navOpen={ui.navOpen}
-        onNavOpenChange={ui.setNavOpen}
         isPipelineRunning={isPipelineRunning}
         isCancelling={isCancelling}
         pipelineSources={pipelineSources}
@@ -145,7 +143,7 @@ export const OrchestratorPage: React.FC = () => {
       <main
         className={
           isSearchComposerVisible
-            ? "min-h-[calc(100dvh-6rem)]"
+            ? "min-h-[calc(100dvh-153px)]"
             : "container mx-auto space-y-6 px-4 py-6 pb-12"
         }
       >

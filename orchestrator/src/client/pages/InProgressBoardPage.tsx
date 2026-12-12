@@ -321,7 +321,7 @@ export const InProgressBoardPage: React.FC = () => {
           </div>
         }
       />
-      <PageMain className="flex h-[calc(100dvh-5rem)] max-w-[1600px] flex-col">
+      <PageMain className="flex h-[calc(100dvh-137px)] max-w-[1600px] flex-col">
         {isLoading ? (
           <div className="rounded-lg border border-dashed border-border/60 p-6 text-sm text-muted-foreground">
             Loading board...

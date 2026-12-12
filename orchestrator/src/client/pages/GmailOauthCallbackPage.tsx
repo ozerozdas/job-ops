@@ -26,7 +26,7 @@ export const GmailOauthCallbackPage: React.FC = () => {
   }, [searchParams]);
 
   return (
-    <main className="flex min-h-screen items-center justify-center px-4">
+    <main className="flex min-h-[calc(100dvh-57px)] items-center justify-center px-4">
       <div className="text-center">
         <h1 className="text-lg font-semibold">Completing Gmail connection…</h1>
         <p className="mt-2 text-sm text-muted-foreground">

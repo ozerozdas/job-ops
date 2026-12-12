@@ -18,7 +18,7 @@ export function OfflinePage() {
   }, [navigate]);
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background px-4 py-10 text-foreground">
+    <main className="flex min-h-[calc(100dvh-57px)] items-center justify-center bg-background px-4 py-10 text-foreground">
       <section className="w-full max-w-2xl space-y-6 rounded-lg border border-border bg-card p-10 shadow-sm sm:p-12">
         <div className="flex items-start gap-4">
           <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-border bg-muted/40 text-muted-foreground">

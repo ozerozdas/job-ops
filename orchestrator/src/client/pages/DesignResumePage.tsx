@@ -111,11 +111,12 @@ export const DesignResumePage: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="flex h-dvh flex-col overflow-hidden">
+      <div className="flex h-[calc(100dvh-57px)] flex-col overflow-hidden">
         <PageHeader
           icon={PenSquare}
           title="Resume Studio"
           subtitle="Loading your resume"
+          sticky={false}
         />
         <PageMain className={DESIGN_RESUME_PAGE_MAIN_CLASS_NAME}>
           <div className="rounded-2xl border border-border/70 bg-card px-6 py-20 text-center text-sm text-muted-foreground">
@@ -150,7 +151,7 @@ export const DesignResumePage: React.FC = () => {
   ) : null;
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden">
+    <div className="flex h-[calc(100dvh-57px)] flex-col overflow-hidden">
       <input
         ref={fileInputRef}
         type="file"
@@ -180,6 +181,7 @@ export const DesignResumePage: React.FC = () => {
         icon={PenSquare}
         title="Resume Studio"
         subtitle="Edit your resume details"
+        sticky={false}
         actions={
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap sm:justify-end">
             <div className="hidden items-center gap-2 sm:flex">
