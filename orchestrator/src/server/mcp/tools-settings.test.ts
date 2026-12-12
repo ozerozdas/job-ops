@@ -40,6 +40,8 @@ const MCP_HEADERS = {
 type SettingsPayload = {
   searchTerms: { value: string[]; default: string[] };
   llmApiKeyHint: string | null;
+  llmProvider?: { value: string; default: string; override: string | null };
+  llmBaseUrl?: { value: string; default: string; override: string | null };
   [key: string]: unknown;
 };
 
@@ -120,6 +122,48 @@ describe.sequential("MCP settings and profile tools", () => {
 
     const regularJwt = await login("settings-regular", "regular-secret");
     return createToken(regularJwt, "regular settings agent");
+  }
+
+  async function restartHostedServer(
+    env: Record<string, string>,
+  ): Promise<{ jwt: string; mcpToken: string }> {
+    await stopServer({ server, closeDb, tempDir });
+    ({ server, baseUrl, closeDb, tempDir } = await startServer({
+      env: {
+        ...AUTH_ENV,
+        JOBOPS_APP_MODE: "hosted",
+        JOBOPS_HOSTED_TENANT_ID: "tenant_default",
+        JOBOPS_HOSTED_SIGNUPS_ENABLED: "true",
+        ...env,
+      },
+    }));
+
+    const signupRes = await fetch(`${baseUrl}/api/auth/signup`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: "hosted-settings",
+        password: "hosted-secret",
+      }),
+    });
+    expect(signupRes.status).toBe(201);
+    const signupBody = await signupRes.json();
+    const jwt = signupBody.data.token as string;
+    return { jwt, mcpToken: await createToken(jwt, "hosted settings agent") };
+  }
+
+  async function patchSettings(
+    jwt: string,
+    body: Record<string, unknown>,
+  ): Promise<globalThis.Response> {
+    return fetch(`${baseUrl}/api/settings`, {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${jwt}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
   }
 
   async function callTool(
@@ -235,6 +279,68 @@ describe.sequential("MCP settings and profile tools", () => {
       "get_settings",
     );
     expect(settings.data.searchTerms.value).toEqual(["alpha", "beta"]);
+  });
+
+  it("update_settings enforces the hosted platform-AI gate like PATCH /api/settings", async () => {
+    const { jwt, mcpToken } = await restartHostedServer({
+      JOBOPS_HOSTED_PLATFORM_LLM_ENABLED: "true",
+      STRIPE_PRO_PRICE_ID: "price_pro",
+    });
+
+    expect(
+      await toolErrorCode(mcpToken, "update_settings", {
+        input: { llmProvider: "codex" },
+      }),
+    ).toBe("forbidden");
+
+    const routeRes = await patchSettings(jwt, { llmProvider: "codex" });
+    expect(routeRes.status).toBe(403);
+    await expect(routeRes.json()).resolves.toMatchObject({
+      ok: false,
+      error: { code: "FORBIDDEN" },
+    });
+
+    const settings = await toolResult<SettingsPayload>(
+      mcpToken,
+      "get_settings",
+    );
+    expect(settings.data.llmProvider?.override).toBeNull();
+  });
+
+  it("update_settings rejects local providers, CLI providers, and custom base URLs for hosted accounts", async () => {
+    const { jwt, mcpToken } = await restartHostedServer({
+      JOBOPS_HOSTED_PLATFORM_LLM_ENABLED: "false",
+    });
+
+    for (const input of [
+      { llmProvider: "ollama" },
+      { llmProvider: "codex" },
+      { llmBaseUrl: "https://api.example.com/v1" },
+      { llmPurposeOverrides: { tailoring: { provider: "lmstudio" } } },
+    ]) {
+      expect(await toolErrorCode(mcpToken, "update_settings", { input })).toBe(
+        "forbidden",
+      );
+    }
+
+    // The HTTP route rejects the same payload with the same error code.
+    const routeRes = await patchSettings(jwt, {
+      llmBaseUrl: "https://api.example.com/v1",
+    });
+    expect(routeRes.status).toBe(403);
+    await expect(routeRes.json()).resolves.toMatchObject({
+      ok: false,
+      error: { code: "FORBIDDEN" },
+    });
+
+    // A supported hosted provider is still accepted and persisted.
+    const updated = await toolResult<SettingsPayload>(
+      mcpToken,
+      "update_settings",
+      { input: { llmProvider: "openai" } },
+    );
+    expect(updated.data.llmProvider?.value).toBe("openai");
+    expect(updated.data.llmBaseUrl?.override).toBeNull();
   });
 
   it("update_settings validates Reactive Resume credentials before saving", async () => {

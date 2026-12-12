@@ -12,7 +12,6 @@ import { getRequestId, isSystemAdmin } from "@infra/request-context";
 import { getJobOpsAppConfig } from "@server/config/app-mode";
 import { isDemoMode, sendDemoBlocked } from "@server/config/demo";
 import { getSetting } from "@server/repositories/settings";
-import { getCurrentAccountEntitlements } from "@server/services/account-entitlements";
 import { getOriginalEnvValue } from "@server/services/envSettings";
 import { resetCodexSession } from "@server/services/llm/codex/client";
 import {
@@ -33,13 +32,15 @@ import {
   validateResumeSchema,
 } from "@server/services/rxresume";
 import { getEffectiveSettings } from "@server/services/settings";
+import {
+  assertHostedLlmProviderAllowed,
+  assertLlmSettingsEditable,
+  normalizeLlmProviderValue,
+} from "@server/services/settings-llm-guards";
 import { canUpdateSettings } from "@server/services/settings-permissions";
 import { applySettingsUpdates } from "@server/services/settings-update";
 import { applySettingsUpdateWithEffects } from "@server/services/settings-update-effects";
-import {
-  mapGlmProviderAlias,
-  settingsRegistry,
-} from "@shared/settings-registry";
+import { settingsRegistry } from "@shared/settings-registry";
 import {
   type UpdateSettingsInput,
   updateSettingsSchema,
@@ -48,19 +49,6 @@ import { LLM_PURPOSE_VALUES, type LlmPurpose } from "@shared/types";
 import { type Request, type Response, Router } from "express";
 
 export const settingsRouter = Router();
-
-const LLM_SETTING_KEYS: Array<keyof UpdateSettingsInput> = [
-  "model",
-  "modelScorer",
-  "modelTailoring",
-  "modelProjectSelection",
-  "llmProvider",
-  "llmBaseUrl",
-  "llmApiKey",
-  "llmPurposeOverrides",
-  "llmPurposeApiKeys",
-];
-const CLI_PROVIDERS = new Set(["codex", "gemini_cli", "claude_cli"]);
 
 function requireSystemAdmin(res: Response): boolean {
   if (getJobOpsAppConfig().appMode === "hosted" || isSystemAdmin()) return true;
@@ -76,61 +64,6 @@ function requireSystemAdminOrSearchSettings(
 
   fail(res, forbidden("System admin access is required"));
   return false;
-}
-
-function hasInputKey<K extends keyof UpdateSettingsInput>(
-  input: UpdateSettingsInput,
-  key: K,
-): boolean {
-  return Object.hasOwn(input, key);
-}
-
-async function assertLlmSettingsEditable(): Promise<void> {
-  if (getJobOpsAppConfig().appMode !== "hosted") return;
-  if (!(await getCurrentAccountEntitlements()).userEditableLlmSettings) {
-    throw forbidden("This hosted account uses the included AI provider.");
-  }
-}
-
-function assertHostedProviderAllowed(
-  provider: string | null | undefined,
-): void {
-  if (getJobOpsAppConfig().appMode !== "hosted") return;
-  if (isHostedLocalProvider(provider)) {
-    throw forbidden(
-      "Local LLM providers are unavailable in hosted mode. Configure a supported hosted HTTPS provider.",
-    );
-  }
-  if (CLI_PROVIDERS.has(normalizeLlmProviderValue(provider) ?? "")) {
-    throw forbidden("CLI LLM providers are unavailable in hosted mode.");
-  }
-}
-
-function assertHostedBaseUrlAllowed(value: string | null | undefined): void {
-  if (getJobOpsAppConfig().appMode === "hosted" && value?.trim()) {
-    throw forbidden(
-      "Custom LLM base URLs are unavailable in hosted mode. Use a supported provider endpoint.",
-    );
-  }
-}
-
-function assertHostedLlmInputAllowed(input: UpdateSettingsInput): void {
-  if (getJobOpsAppConfig().appMode !== "hosted") return;
-  assertHostedProviderAllowed(input.llmProvider);
-  for (const override of Object.values(input.llmPurposeOverrides ?? {})) {
-    assertHostedProviderAllowed(override?.provider);
-    assertHostedBaseUrlAllowed(override?.baseUrl);
-  }
-  assertHostedBaseUrlAllowed(input.llmBaseUrl);
-}
-
-function normalizeLlmProviderValue(
-  provider: string | null | undefined,
-): string | undefined {
-  if (!provider) return undefined;
-  const normalized = provider.trim().toLowerCase().replace(/[-.]/g, "_");
-  const mapped = mapGlmProviderAlias(normalized);
-  return mapped === "claude" ? "anthropic" : mapped;
 }
 
 function getDefaultValidationBaseUrl(
@@ -353,14 +286,11 @@ settingsRouter.patch(
 
     const input = updateSettingsSchema.parse(req.body);
     if (!requireSystemAdminOrSearchSettings(res, input)) return;
-    if (LLM_SETTING_KEYS.some((key) => hasInputKey(input, key))) {
-      await assertLlmSettingsEditable();
-      assertHostedLlmInputAllowed(input);
-    }
 
-    // Save-time Reactive Resume validation, cache invalidation, backup
-    // scheduler refresh, and auto-PDF regeneration are shared with the MCP
-    // `update_settings` tool (services/settings-update-effects.ts).
+    // Hosted-mode LLM gates, save-time Reactive Resume validation, cache
+    // invalidation, backup scheduler refresh, and auto-PDF regeneration are
+    // shared with the MCP `update_settings` tool
+    // (services/settings-update-effects.ts).
     const data = await applySettingsUpdateWithEffects(input, {
       route: "PATCH /api/settings",
     });
@@ -384,7 +314,7 @@ settingsRouter.post(
       typeof req.body?.baseUrl === "string" ? req.body.baseUrl : undefined;
     const purpose = parseLlmPurpose(req.body?.purpose);
     await assertLlmSettingsEditable();
-    assertHostedProviderAllowed(provider);
+    assertHostedLlmProviderAllowed(provider);
     const resolved = await resolveLlmConfig({
       provider,
       apiKey,

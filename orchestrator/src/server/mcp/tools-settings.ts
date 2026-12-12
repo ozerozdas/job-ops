@@ -58,7 +58,9 @@ const updateSettings: McpToolHandler = async (args) => {
   }
 
   // Mirrors PATCH /api/settings: non-admins may only edit the search settings
-  // whitelist, which keeps secrets such as `llmApiKey` admin-only.
+  // whitelist, which keeps secrets such as `llmApiKey` admin-only. Hosted-mode
+  // LLM gates (account entitlement, provider, base URL) are enforced inside
+  // `applySettingsUpdateWithEffects`, shared with the HTTP route.
   if (!canUpdateSettings(input)) {
     throw forbidden("System admin access is required");
   }

@@ -3,8 +3,9 @@
  *
  * `PATCH /api/settings` and the MCP `update_settings` tool both call
  * `applySettingsUpdateWithEffects`, so a settings save behaves identically on
- * either transport: save-time Reactive Resume validation, cache invalidation,
- * backup scheduler refresh, and the deferred auto-PDF regeneration enqueue.
+ * either transport: hosted-mode LLM gates, save-time Reactive Resume
+ * validation, cache invalidation, backup scheduler refresh, and the deferred
+ * auto-PDF regeneration enqueue.
  */
 
 import {
@@ -23,6 +24,7 @@ import {
   validateCredentials as validateRxResumeCredentials,
 } from "@server/services/rxresume";
 import { getEffectiveSettings } from "@server/services/settings";
+import { assertLlmSettingsUpdateAllowed } from "@server/services/settings-llm-guards";
 import { applySettingsUpdates } from "@server/services/settings-update";
 import type { UpdateSettingsInput } from "@shared/settings-schema";
 import type { AppSettings } from "@shared/types";
@@ -135,6 +137,11 @@ export async function applySettingsUpdateWithEffects(
   input: UpdateSettingsInput,
   options: { route: string },
 ): Promise<AppSettings> {
+  // Hosted-mode LLM gates live here so the HTTP route and the MCP tool cannot
+  // drift: a caller that skips its own checks still cannot save disallowed LLM
+  // settings.
+  await assertLlmSettingsUpdateAllowed(input);
+
   await validateRxResumeSettingsOnSave(input, options.route);
 
   const plan = await applySettingsUpdates(input);
