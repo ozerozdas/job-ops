@@ -20,6 +20,10 @@ export const queryKeys = {
     current: () => [...queryKeys.designResume.all, "current"] as const,
     status: () => [...queryKeys.designResume.all, "status"] as const,
   },
+  mcp: {
+    all: ["mcp"] as const,
+    tokens: () => [...queryKeys.mcp.all, "tokens"] as const,
+  },
   settings: {
     all: ["settings"] as const,
     current: () => [...queryKeys.settings.all, "current"] as const,
