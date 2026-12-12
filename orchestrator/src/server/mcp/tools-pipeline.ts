@@ -11,6 +11,7 @@ import { logger } from "@infra/logger";
 import { runWithRequestContext } from "@infra/request-context";
 import { sanitizeUnknown } from "@infra/sanitize";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { isDemoMode } from "@server/config/demo";
 import {
   type ExtractorRegistry,
   getExtractorRegistry,
@@ -22,6 +23,7 @@ import {
   runPipeline,
 } from "@server/pipeline/index";
 import * as pipelineRepo from "@server/repositories/pipeline";
+import { simulatePipelineRun } from "@server/services/demo-simulator";
 import { closeHiringCafeBrowser } from "@server/services/hiring-cafe-browser";
 import { reserveHostedUsage } from "@server/services/hosted-usage";
 import { ensurePipelineSearchTerms } from "@server/services/pipeline-search-terms";
@@ -164,6 +166,18 @@ const pipelineRun: McpToolHandler = async (args) => {
 
   if (config.sources && config.sources.length > 0) {
     await validateSources(config.sources, locationIntent);
+  }
+
+  // Mirrors POST /api/pipeline/run: the public demo never starts a real run.
+  if (isDemoMode()) {
+    const simulated = await simulatePipelineRun({
+      topN: config.topN,
+      minSuitabilityScore: config.minSuitabilityScore,
+      sources: config.sources,
+      scoringInstructions: config.scoringInstructions,
+      locationIntent,
+    });
+    return textResult({ ...simulated, simulated: true });
   }
 
   if (getPipelineStatus().isRunning) {

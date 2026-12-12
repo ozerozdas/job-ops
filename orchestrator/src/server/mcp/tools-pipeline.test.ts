@@ -2,6 +2,10 @@ import type { Server } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startServer, stopServer } from "../api/routes/test-utils";
 
+vi.mock("@server/services/demo-simulator", () => ({
+  simulatePipelineRun: vi.fn(),
+}));
+
 const AUTH_ENV = {
   BASIC_AUTH_USER: "admin",
   BASIC_AUTH_PASSWORD: "secret",
@@ -197,6 +201,43 @@ describe.sequential("MCP pipeline tools", () => {
       }),
       expect.objectContaining({ hostedUsageReservationId: null }),
     );
+  });
+
+  it("pipeline_run simulates in demo mode instead of starting a real run", async () => {
+    const { runPipeline } = await import("@server/pipeline/index");
+    const { simulatePipelineRun } = await import(
+      "@server/services/demo-simulator"
+    );
+    vi.mocked(runPipeline).mockClear();
+    vi.mocked(simulatePipelineRun).mockResolvedValue({
+      message: "Pipeline simulated in demo mode",
+      runId: "demo-run",
+      jobsDiscovered: 1,
+    });
+    process.env.DEMO_MODE = "true";
+
+    const result = await toolData<{
+      message: string;
+      runId: string;
+      jobsDiscovered: number;
+      simulated: boolean;
+    }>(apiToken, "pipeline_run", {
+      topN: 3,
+      minSuitabilityScore: 60,
+      sources: ["gradcracker"],
+    });
+
+    expect(result.message).toBe("Pipeline simulated in demo mode");
+    expect(result.runId).toBe("demo-run");
+    expect(result.simulated).toBe(true);
+    expect(simulatePipelineRun).toHaveBeenCalledWith(
+      expect.objectContaining({
+        topN: 3,
+        minSuitabilityScore: 60,
+        sources: ["gradcracker"],
+      }),
+    );
+    expect(runPipeline).not.toHaveBeenCalled();
   });
 
   it("pipeline_run returns conflict when a run is already active", async () => {
