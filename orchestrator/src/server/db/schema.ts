@@ -1106,6 +1106,36 @@ export const tracerClickEvents = sqliteTable(
   }),
 );
 
+export const mcpApiTokens = sqliteTable(
+  "mcp_api_tokens",
+  {
+    id: text("id").primaryKey(),
+    tenantId: text("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    tokenPrefix: text("token_prefix").notNull(),
+    expiresAt: text("expires_at"),
+    lastUsedAt: text("last_used_at"),
+    revokedAt: text("revoked_at"),
+    createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
+    updatedAt: text("updated_at").notNull().default(sql`(datetime('now'))`),
+  },
+  (table) => ({
+    tokenHashUnique: uniqueIndex("idx_mcp_api_tokens_token_hash_unique").on(
+      table.tokenHash,
+    ),
+    tenantUserIndex: index("idx_mcp_api_tokens_tenant_user").on(
+      table.tenantId,
+      table.userId,
+    ),
+  }),
+);
+
 export type UserRow = typeof users.$inferSelect;
 export type NewUserRow = typeof users.$inferInsert;
 export type SsoIdentityRow = typeof ssoIdentities.$inferSelect;
@@ -1176,3 +1206,5 @@ export type TracerLinkRow = typeof tracerLinks.$inferSelect;
 export type NewTracerLinkRow = typeof tracerLinks.$inferInsert;
 export type TracerClickEventRow = typeof tracerClickEvents.$inferSelect;
 export type NewTracerClickEventRow = typeof tracerClickEvents.$inferInsert;
+export type McpApiTokenRow = typeof mcpApiTokens.$inferSelect;
+export type NewMcpApiTokenRow = typeof mcpApiTokens.$inferInsert;
