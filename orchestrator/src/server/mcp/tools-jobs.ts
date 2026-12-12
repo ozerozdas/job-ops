@@ -6,19 +6,18 @@
  * request context that the MCP server installs around every tool call.
  */
 
-import { AppError, notFound } from "@infra/errors";
-import { logger } from "@infra/logger";
+import { notFound } from "@infra/errors";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import {
   hydrateJobPdfFreshness,
   toJobListItem,
 } from "@server/api/routes/jobs/shared";
-import { processJob } from "@server/pipeline/index";
 import * as jobsRepo from "@server/repositories/jobs";
 import {
   stageEventMetadataSchema,
   transitionStage,
 } from "@server/services/applicationTracking";
+import { importManualJob } from "@server/services/manual-job-import";
 import {
   APPLICATION_OUTCOMES,
   APPLICATION_STAGES,
@@ -71,6 +70,14 @@ const recordStageInputSchema = z.object({
 });
 
 const addManualJobInputSchema = z.object({
+  source: z
+    .string()
+    .trim()
+    .min(1)
+    .max(120)
+    .regex(/^[a-z0-9][a-z0-9:_-]*$/i)
+    .optional(),
+  sourceJobId: z.string().trim().max(500).optional(),
   title: z.string().trim().min(1).max(500),
   employer: z.string().trim().min(1).max(500),
   jobUrl: z.string().trim().url().max(2000),
@@ -85,7 +92,7 @@ const addManualJobInputSchema = z.object({
   disciplines: z.string().trim().max(200).optional(),
   degreeRequired: z.string().trim().max(200).optional(),
   starting: z.string().trim().max(200).optional(),
-  autoTailor: z.boolean().default(false),
+  autoTailor: z.boolean().optional(),
 });
 
 const listNotesInputSchema = z.object({
@@ -192,50 +199,33 @@ const jobsRecordStage: McpToolHandler = async (args) => {
 const jobsAddManual: McpToolHandler = async (args) => {
   const input = addManualJobInputSchema.parse(args ?? {});
 
-  const created = await jobsRepo.createJob({
-    source: "manual",
-    title: input.title,
-    employer: input.employer,
-    jobUrl: input.jobUrl,
-    applicationLink: input.applicationLink,
-    location: input.location,
-    salary: input.salary,
-    deadline: input.deadline,
-    jobDescription: input.jobDescription,
-    jobType: input.jobType,
-    jobLevel: input.jobLevel,
-    jobFunction: input.jobFunction,
-    disciplines: input.disciplines,
-    degreeRequired: input.degreeRequired,
-    starting: input.starting,
+  // Mirrors POST /api/manual-jobs/import: duplicate source ids conflict and,
+  // when `autoTailor` is omitted, the `autoTailorOnManualImport` setting wins.
+  const job = await importManualJob({
+    job: {
+      source: input.source,
+      sourceJobId: input.sourceJobId,
+      title: input.title,
+      employer: input.employer,
+      jobUrl: input.jobUrl,
+      applicationLink: input.applicationLink,
+      location: input.location,
+      salary: input.salary,
+      deadline: input.deadline,
+      jobDescription: input.jobDescription,
+      jobType: input.jobType,
+      jobLevel: input.jobLevel,
+      jobFunction: input.jobFunction,
+      disciplines: input.disciplines,
+      degreeRequired: input.degreeRequired,
+      starting: input.starting,
+    },
+    skipTailoring:
+      typeof input.autoTailor === "boolean" ? !input.autoTailor : undefined,
+    logContext: { route: "POST /mcp", tool: "jobs_add_manual" },
   });
 
-  if (!input.autoTailor) {
-    return textResult(created);
-  }
-
-  const processResult = await processJob(created.id, {
-    analyticsOrigin: "manual_job_create",
-  });
-  if (!processResult.success) {
-    logger.warn("MCP manual job auto-tailoring failed", {
-      route: "POST /mcp",
-      tool: "jobs_add_manual",
-      jobId: created.id,
-      error: processResult.error ?? "Unknown error",
-    });
-    throw new AppError({
-      status: 502,
-      code: "UPSTREAM_ERROR",
-      message:
-        processResult.error ||
-        "Created the job but failed to run tailoring automatically.",
-      details: { jobId: created.id },
-    });
-  }
-
-  const processedJob = await jobsRepo.getJobById(created.id);
-  return textResult(processedJob ?? created);
+  return textResult(job);
 };
 
 const jobsListNotes: McpToolHandler = async (args) => {

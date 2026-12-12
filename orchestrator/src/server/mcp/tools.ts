@@ -136,11 +136,14 @@ export const MCP_TOOLS: Tool[] = [
   },
   {
     name: "jobs_add_manual",
-    description: "Create a job manually, optionally triggering tailoring.",
+    description:
+      "Create a job manually. Tailoring follows the workspace auto-tailor setting unless autoTailor is set; duplicate source ids are rejected.",
     annotations: { readOnlyHint: false, destructiveHint: false },
     inputSchema: {
       type: "object",
       properties: {
+        source: { type: "string", minLength: 1, maxLength: 120 },
+        sourceJobId: { type: "string", maxLength: 500 },
         title: { type: "string", minLength: 1 },
         employer: { type: "string", minLength: 1 },
         jobUrl: { type: "string", minLength: 1 },
@@ -155,7 +158,11 @@ export const MCP_TOOLS: Tool[] = [
         disciplines: { type: "string" },
         degreeRequired: { type: "string" },
         starting: { type: "string" },
-        autoTailor: { type: "boolean", default: false },
+        autoTailor: {
+          type: "boolean",
+          description:
+            "Explicit override; omit to follow the workspace auto-tailor setting.",
+        },
       },
       required: ["title", "employer", "jobUrl", "jobDescription"],
       additionalProperties: false,
@@ -370,12 +377,17 @@ export const MCP_TOOLS: Tool[] = [
   {
     name: "update_settings",
     description:
-      "Update non-secret workspace settings. Admin-only keys stay admin-only.",
+      "Update workspace settings. Unknown keys are ignored; non-admins may only change search settings, and admin-only keys stay admin-only.",
     annotations: { readOnlyHint: false, destructiveHint: false },
     inputSchema: {
       type: "object",
       properties: {
-        input: { type: "object", additionalProperties: true },
+        input: {
+          type: "object",
+          description:
+            "Settings keyed by setting name. Unknown keys are ignored; non-admins may only change search settings.",
+          additionalProperties: true,
+        },
       },
       required: ["input"],
       additionalProperties: false,

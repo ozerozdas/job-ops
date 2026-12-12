@@ -21,7 +21,10 @@ vi.mock("@server/services/rxresume", () => ({
   },
 }));
 
-import { validateCredentials } from "@server/services/rxresume";
+import {
+  clearRxResumeResumeCache,
+  validateCredentials,
+} from "@server/services/rxresume";
 import { startServer, stopServer } from "../api/routes/test-utils";
 
 const AUTH_ENV = {
@@ -402,6 +405,7 @@ describe.sequential("MCP settings and profile tools", () => {
     );
     expect(cached.data).toEqual({});
     expect(clearProfileCache).not.toHaveBeenCalled();
+    expect(clearRxResumeResumeCache).not.toHaveBeenCalled();
 
     const refreshed = await toolResult<Record<string, unknown>>(
       apiToken,
@@ -410,6 +414,7 @@ describe.sequential("MCP settings and profile tools", () => {
     );
     expect(refreshed.data).toEqual({});
     expect(clearProfileCache).toHaveBeenCalledOnce();
+    expect(clearRxResumeResumeCache).toHaveBeenCalledOnce();
     expect(getProfile).toHaveBeenCalledWith(true);
   });
 });

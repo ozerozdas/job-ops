@@ -1,5 +1,5 @@
 import type { Server } from "node:http";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startServer, stopServer } from "../api/routes/test-utils";
 
 const AUTH_ENV = {
@@ -263,11 +263,64 @@ describe.sequential("MCP jobs + notes tools", () => {
       employer: "Globex",
       jobUrl: "https://example.com/jobs/staff-platform-engineer",
       jobDescription: "Own the platform.",
+      autoTailor: false,
     });
 
     expect(created.source).toBe("manual");
     expect(created.status).toBe("discovered");
     expect(created.title).toBe("Staff Platform Engineer");
+  });
+
+  it("jobs_add_manual rejects duplicate source jobs with a conflict", async () => {
+    const jobInput = {
+      source: "workday:acme",
+      sourceJobId: "REQ-1",
+      title: "Backend Engineer",
+      employer: "Acme",
+      jobUrl: "https://acme.example/jobs/one",
+      jobDescription: "Build services.",
+      autoTailor: false,
+    };
+
+    const created = await toolData<Job>(apiToken, "jobs_add_manual", jobInput);
+    expect(created.source).toBe("workday:acme");
+
+    expect(
+      await toolErrorCode(apiToken, "jobs_add_manual", {
+        ...jobInput,
+        jobUrl: "https://acme.example/jobs/two",
+      }),
+    ).toBe("conflict");
+  });
+
+  it("jobs_add_manual follows the auto-tailor setting unless autoTailor overrides it", async () => {
+    const { processJob } = await import("@server/pipeline/index");
+    const { setSetting } = await import("@server/repositories/settings");
+    vi.mocked(processJob).mockClear();
+    await setSetting("autoTailorOnManualImport", "0");
+
+    const skipped = await toolData<Job>(apiToken, "jobs_add_manual", {
+      title: "Setting Drives Tailoring",
+      employer: "Acme",
+      jobUrl: "https://example.com/jobs/setting-drives-tailoring",
+      jobDescription: "Great role.",
+    });
+
+    expect(skipped.status).toBe("discovered");
+    expect(processJob).not.toHaveBeenCalled();
+
+    const tailored = await toolData<Job>(apiToken, "jobs_add_manual", {
+      title: "Explicit Tailoring",
+      employer: "Acme",
+      jobUrl: "https://example.com/jobs/explicit-tailoring",
+      jobDescription: "Great role.",
+      autoTailor: true,
+    });
+
+    expect(tailored.status).toBe("processing");
+    expect(processJob).toHaveBeenCalledWith(tailored.id, {
+      analyticsOrigin: "manual_job_create",
+    });
   });
 
   it("jobs_list_notes lists the notes attached to a job", async () => {

@@ -13,6 +13,7 @@ import { logger } from "@infra/logger";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { isDemoMode } from "@server/config/demo";
 import { clearProfileCache, getProfile } from "@server/services/profile";
+import { clearRxResumeResumeCache } from "@server/services/rxresume";
 import { getEffectiveSettings } from "@server/services/settings";
 import { canUpdateSettings } from "@server/services/settings-permissions";
 import { applySettingsUpdateWithEffects } from "@server/services/settings-update-effects";
@@ -75,6 +76,7 @@ const getProfileTool: McpToolHandler = async (args) => {
   try {
     if (input.forceRefresh) {
       clearProfileCache();
+      clearRxResumeResumeCache();
     }
     return textResult(await getProfile(input.forceRefresh));
   } catch (error) {
