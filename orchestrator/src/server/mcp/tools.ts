@@ -7,9 +7,19 @@
  */
 
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
-import { APPLICATION_OUTCOMES, APPLICATION_STAGES } from "@shared/types";
+import { PIPELINE_EXTRACTOR_SOURCE_IDS } from "@shared/extractors";
+import {
+  LOCATION_MATCH_STRICTNESS_VALUES,
+  LOCATION_SEARCH_SCOPE_VALUES,
+} from "@shared/location-preferences.js";
+import {
+  APPLICATION_OUTCOMES,
+  APPLICATION_STAGES,
+  MAX_PIPELINE_RUN_BUDGET,
+} from "@shared/types";
 import type { McpAuthContext } from "./auth";
 import { JOB_TOOL_HANDLERS } from "./tools-jobs";
+import { PIPELINE_TOOL_HANDLERS } from "./tools-pipeline";
 
 export type McpToolHandler = (
   args: Record<string, unknown> | undefined,
@@ -18,6 +28,7 @@ export type McpToolHandler = (
 
 export const MCP_TOOL_HANDLERS: Partial<Record<string, McpToolHandler>> = {
   ...JOB_TOOL_HANDLERS,
+  ...PIPELINE_TOOL_HANDLERS,
 };
 
 const JOB_STATUS_VALUES = [
@@ -205,24 +216,52 @@ export const MCP_TOOLS: Tool[] = [
     inputSchema: {
       type: "object",
       properties: {
-        topN: { type: "integer", minimum: 1 },
-        minSuitabilityScore: { type: "number" },
-        sources: { type: "array", items: { type: "string" }, minItems: 1 },
+        topN: { type: "integer", minimum: 1, maximum: 50 },
+        minSuitabilityScore: { type: "number", minimum: 0, maximum: 100 },
+        sources: {
+          type: "array",
+          items: { type: "string", enum: [...PIPELINE_EXTRACTOR_SOURCE_IDS] },
+          minItems: 1,
+        },
         searchTerms: {
           type: "array",
           items: { type: "string", minLength: 1 },
         },
-        scoringInstructions: { type: "string" },
+        scoringInstructions: { type: "string", maxLength: 4000 },
         country: { type: "string" },
-        cityLocations: { type: "array", items: { type: "string" } },
-        proximity: { type: "number" },
+        cityLocations: {
+          type: "array",
+          items: { type: "string", minLength: 1 },
+        },
+        proximity: {
+          type: ["object", "null"],
+          properties: {
+            latitude: { type: "number", minimum: -90, maximum: 90 },
+            longitude: { type: "number", minimum: -180, maximum: 180 },
+            radiusMiles: { type: "integer", minimum: 1, maximum: 200 },
+          },
+          required: ["latitude", "longitude", "radiusMiles"],
+          additionalProperties: false,
+        },
         workplaceTypes: {
           type: "array",
           items: { type: "string", enum: ["remote", "hybrid", "onsite"] },
+          minItems: 1,
+          maxItems: 3,
         },
-        searchScope: { type: "string" },
-        matchStrictness: { type: "string" },
-        runBudget: { type: "integer", minimum: 1 },
+        searchScope: {
+          type: "string",
+          enum: [...LOCATION_SEARCH_SCOPE_VALUES],
+        },
+        matchStrictness: {
+          type: "string",
+          enum: [...LOCATION_MATCH_STRICTNESS_VALUES],
+        },
+        runBudget: {
+          type: "integer",
+          minimum: 1,
+          maximum: MAX_PIPELINE_RUN_BUDGET,
+        },
         watchlistSelectedSourceIds: {
           type: "array",
           items: { type: "string" },
