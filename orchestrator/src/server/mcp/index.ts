@@ -11,8 +11,8 @@ export {
   privateMcpManifestHandler,
 } from "./handlers";
 export {
-  MCP_TOOLS,
   MCP_TOOL_HANDLERS,
   MCP_TOOL_NAMES,
+  MCP_TOOLS,
   type McpToolHandler,
 } from "./tools";

@@ -1,5 +1,5 @@
-import type { Request } from "express";
 import * as usersRepo from "@server/repositories/users";
+import type { Request } from "express";
 import { findTokenByHash, hashApiToken } from "./tokens";
 
 export const MCP_TOKEN_AUTH_PREFIX = "jobops_";

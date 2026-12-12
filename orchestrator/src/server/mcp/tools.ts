@@ -9,13 +9,16 @@
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
 import { APPLICATION_OUTCOMES, APPLICATION_STAGES } from "@shared/types";
 import type { McpAuthContext } from "./auth";
+import { JOB_TOOL_HANDLERS } from "./tools-jobs";
 
 export type McpToolHandler = (
   args: Record<string, unknown> | undefined,
   auth: McpAuthContext,
 ) => Promise<CallToolResult>;
 
-export const MCP_TOOL_HANDLERS: Partial<Record<string, McpToolHandler>> = {};
+export const MCP_TOOL_HANDLERS: Partial<Record<string, McpToolHandler>> = {
+  ...JOB_TOOL_HANDLERS,
+};
 
 const JOB_STATUS_VALUES = [
   "discovered",
@@ -47,7 +50,7 @@ export const MCP_TOOLS: Tool[] = [
   },
   {
     name: "jobs_get",
-    description: "Fetch one job with its notes, PDF status and metadata.",
+    description: "Fetch one job with its PDF status and metadata.",
     annotations: { readOnlyHint: true, destructiveHint: false },
     inputSchema: {
       type: "object",
@@ -86,7 +89,7 @@ export const MCP_TOOLS: Tool[] = [
         },
         closed_at: {
           type: ["integer", "null"],
-          description: "Unix timestamp in milliseconds.",
+          description: "Unix timestamp in seconds.",
         },
       },
       required: ["job_id", "outcome"],

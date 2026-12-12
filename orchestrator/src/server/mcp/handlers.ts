@@ -21,8 +21,8 @@ import {
 import type { Request, RequestHandler, Response } from "express";
 import { z } from "zod";
 import { type McpAuthContext, resolveTokenAuth } from "./auth";
-import { MCP_TOOLS, MCP_TOOL_HANDLERS } from "./tools";
 import { touchApiTokenLastUsed } from "./tokens";
+import { MCP_TOOL_HANDLERS, MCP_TOOLS } from "./tools";
 
 export const MCP_SERVER_NAME = "jobops-mcp";
 export const MCP_SERVER_VERSION = "0.1.0";
